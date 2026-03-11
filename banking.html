@@ -1,0 +1,2402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Banking FGA Demo - Fine-Grained Authorization</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Prism.js for syntax highlighting -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" rel="stylesheet" />
+
+    <!-- React and ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+
+    <!-- Babel Standalone -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- vis-network for graph visualization -->
+    <script type="text/javascript" src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: #f9fafb;
+            color: #111827;
+            overflow-x: hidden;
+        }
+
+        /* Scroll Progress Bar */
+        .scroll-progress {
+            position: fixed;
+            top: 0;
+            left: 0;
+            height: 4px;
+            background: linear-gradient(90deg, #2563eb, #8b5cf6);
+            z-index: 1000;
+            transition: width 0.1s ease;
+        }
+
+        /* Animations */
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes slideInLeft {
+            from {
+                opacity: 0;
+                transform: translateX(-50px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        @keyframes scaleIn {
+            from {
+                opacity: 0;
+                transform: scale(0.8);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        @keyframes bounce {
+            0%, 100% {
+                transform: translateY(0);
+            }
+            50% {
+                transform: translateY(-10px);
+            }
+        }
+
+        .fade-in-up {
+            animation: fadeInUp 0.6s ease forwards;
+        }
+
+        .slide-in-left {
+            animation: slideInLeft 0.6s ease forwards;
+        }
+
+        .scale-in {
+            animation: scaleIn 0.6s ease forwards;
+        }
+
+        .animate-item {
+            opacity: 0;
+        }
+
+        .animate-item.visible {
+            animation: fadeInUp 0.6s ease forwards;
+        }
+
+        .animate-item:nth-child(1) { animation-delay: 0.1s; }
+        .animate-item:nth-child(2) { animation-delay: 0.2s; }
+        .animate-item:nth-child(3) { animation-delay: 0.3s; }
+        .animate-item:nth-child(4) { animation-delay: 0.4s; }
+        .animate-item:nth-child(5) { animation-delay: 0.5s; }
+
+        /* Scroll Indicator */
+        .scroll-indicator {
+            animation: bounce 2s infinite;
+        }
+
+        /* Code blocks */
+        pre[class*="language-"] {
+            margin: 0;
+            border-radius: 8px;
+        }
+
+        /* Graph container */
+        #graph-canvas {
+            border: 2px solid #e5e7eb;
+            border-radius: 12px;
+            background: white;
+        }
+
+        /* Relationship matrix */
+        .matrix-cell {
+            transition: all 0.3s ease;
+        }
+
+        .matrix-cell:hover {
+            transform: scale(1.05);
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Interactive elements */
+        .card {
+            transition: all 0.3s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Button styles */
+        .btn-primary {
+            background: linear-gradient(135deg, #2563eb, #3b82f6);
+            transition: all 0.3s ease;
+        }
+
+        .btn-primary:hover {
+            transform: scale(1.05);
+            box-shadow: 0 8px 16px rgba(37, 99, 235, 0.3);
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #10b981, #059669);
+        }
+
+        .btn-danger {
+            background: linear-gradient(135deg, #ef4444, #dc2626);
+        }
+
+        /* Section transitions */
+        section {
+            opacity: 1;
+            transform: translateY(0);
+            transition: opacity 0.8s ease, transform 0.8s ease;
+        }
+
+        section.animate-on-scroll {
+            opacity: 0;
+            transform: translateY(40px);
+        }
+
+        section.animate-on-scroll.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* Tooltip */
+        .tooltip {
+            position: relative;
+        }
+
+        .tooltip:hover::after {
+            content: attr(data-tooltip);
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 8px 12px;
+            background: #111827;
+            color: white;
+            border-radius: 6px;
+            font-size: 12px;
+            white-space: nowrap;
+            z-index: 100;
+        }
+
+        /* Auth0 Logo - Make white */
+        .auth0-logo-white {
+            filter: brightness(0) invert(1);
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <!-- Prism.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
+
+    <script type="text/babel">
+        const { useState, useEffect, useContext, createContext, useRef } = React;
+
+        // Initial Banking FGA Model
+        const INITIAL_MODEL = {
+            name: 'banking_fga',
+            conditions: {
+                transfer_limit_policy: {
+                    name: 'transfer_limit_policy',
+                    parameters: {
+                        transaction_amount: 'double',
+                        transaction_limit: 'double',
+                        new_transaction_limit_approved: 'double'
+                    },
+                    expression: 'transaction_amount <= transaction_limit || transaction_amount <= new_transaction_limit_approved'
+                }
+            },
+            types: [
+                {
+                    name: 'customer',
+                    relations: [
+                        { name: 'viewer', definition: '[customer]' }
+                    ]
+                },
+                {
+                    name: 'employee',
+                    relations: []
+                },
+                {
+                    name: 'bank',
+                    relations: [
+                        { name: 'customer', definition: '[customer]' },
+                        { name: 'account_manager', definition: '[employee]' },
+                        { name: 'transfer_limit_policy', definition: '[bank#customer with transfer_limit_policy, bank#account_manager with transfer_limit_policy]' }
+                    ]
+                },
+                {
+                    name: 'account',
+                    relations: [
+                        { name: 'bank', definition: '[bank]' },
+                        { name: 'owner', definition: '[customer]' },
+                        { name: 'account_manager', definition: '[employee]' },
+                        { name: 'delegate', definition: '[customer]' },
+                        { name: 'viewer', definition: 'owner or account_manager or delegate or viewer from owner' },
+                        { name: 'can_view', definition: 'viewer' },
+                        { name: 'can_transfer', definition: '(owner or account_manager or delegate) and transfer_limit_policy from bank' }
+                    ]
+                }
+            ]
+        };
+
+        // Initial Relationship Tuples
+        const INITIAL_TUPLES = [
+            // Customer self-reference
+            { id: 1, user: 'customer:anne', relation: 'viewer', object: 'customer:anne' },
+
+            // Bank relationships
+            { id: 2, user: 'customer:anne', relation: 'customer', object: 'bank:acme' },
+            { id: 3, user: 'customer:peter', relation: 'customer', object: 'bank:acme' },
+            { id: 4, user: 'employee:bob', relation: 'account_manager', object: 'bank:acme' },
+
+            // Transfer limit policies (with conditions)
+            {
+                id: 5,
+                user: 'bank:acme#customer',
+                relation: 'transfer_limit_policy',
+                object: 'bank:acme',
+                condition: {
+                    name: 'transfer_limit_policy',
+                    context: { transaction_limit: 100 }
+                }
+            },
+            {
+                id: 6,
+                user: 'bank:acme#account_manager',
+                relation: 'transfer_limit_policy',
+                object: 'bank:acme',
+                condition: {
+                    name: 'transfer_limit_policy',
+                    context: { transaction_limit: 1000 }
+                }
+            },
+
+            // Account relationships
+            { id: 7, user: 'bank:acme', relation: 'bank', object: 'account:123' },
+            { id: 8, user: 'customer:anne', relation: 'owner', object: 'account:123' },
+            { id: 9, user: 'employee:bob', relation: 'account_manager', object: 'account:123' },
+            { id: 10, user: 'customer:peter', relation: 'delegate', object: 'account:123' }
+        ];
+
+        // FGA Context
+        const FGAContext = createContext(null);
+
+        // Authorization check logic (simplified simulation)
+        function checkAuthorization(user, relation, object, tuples, model) {
+            const path = [];
+            const visited = new Set();
+
+            // Helper to find tuples
+            const findTuples = (u, r, o) => {
+                return tuples.filter(t =>
+                    (!u || t.user === u) &&
+                    (!r || t.relation === r) &&
+                    (!o || t.object === o)
+                );
+            };
+
+            // Helper to resolve relation definition
+            const resolveRelation = (objType, relationName) => {
+                const type = model.types.find(t => t.name === objType);
+                if (!type) return null;
+                return type.relations.find(r => r.name === relationName);
+            };
+
+            // BFS to check authorization
+            const queue = [{ user, relation, object, path: [] }];
+
+            while (queue.length > 0) {
+                const current = queue.shift();
+                const key = `${current.user}:${current.relation}:${current.object}`;
+
+                if (visited.has(key)) continue;
+                visited.add(key);
+
+                // Direct tuple match
+                const directMatch = findTuples(current.user, current.relation, current.object);
+                if (directMatch.length > 0) {
+                    return {
+                        allowed: true,
+                        path: [...current.path, `Direct: ${current.user} → ${current.relation} → ${current.object}`]
+                    };
+                }
+
+                // Resolve computed relations
+                const objectType = current.object.split(':')[0];
+                const relationDef = resolveRelation(objectType, current.relation);
+
+                if (relationDef) {
+                    const def = relationDef.definition;
+
+                    // Handle "from" clauses (relationship chaining)
+                    if (def.includes(' from ')) {
+                        const parts = def.split(' from ');
+                        const sourceRelation = parts[0].trim();
+                        const targetRelation = parts[1].trim();
+
+                        // Find intermediate objects
+                        const intermediates = findTuples(null, targetRelation, current.object);
+                        for (const inter of intermediates) {
+                            queue.push({
+                                user: current.user,
+                                relation: sourceRelation,
+                                object: inter.user,
+                                path: [...current.path, `Chain: ${current.object} → ${targetRelation} → ${inter.user}`]
+                            });
+                        }
+                    }
+
+                    // Handle "or" clauses
+                    if (def.includes(' or ')) {
+                        const alternatives = def.split(' or ').map(s => s.trim());
+                        for (const alt of alternatives) {
+                            if (alt.startsWith('[') && alt.endsWith(']')) continue; // Skip direct assignments
+                            queue.push({
+                                user: current.user,
+                                relation: alt,
+                                object: current.object,
+                                path: [...current.path, `Or: ${current.relation} → ${alt}`]
+                            });
+                        }
+                    }
+
+                    // Handle simple delegation (e.g., can_view: viewer)
+                    if (!def.includes(' or ') && !def.includes(' from ') && !def.includes('[')) {
+                        queue.push({
+                            user: current.user,
+                            relation: def,
+                            object: current.object,
+                            path: [...current.path, `Delegate: ${current.relation} → ${def}`]
+                        });
+                    }
+                }
+            }
+
+            return { allowed: false, path: [] };
+        }
+
+        // Transfer Authorization Evaluation with Conditional Logic
+        function evaluateTransferAuthorization(user, account, amount, override, tuples, model) {
+            // Helper to find tuples
+            const findTuples = (u, r, o) => {
+                return tuples.filter(t =>
+                    (!u || t.user === u) &&
+                    (!r || t.relation === r) &&
+                    (!o || t.object === o)
+                );
+            };
+
+            // Determine user's role on the account
+            const determineUserRole = (user, account) => {
+                // Check direct ownership
+                const ownerTuples = findTuples(user, 'owner', account);
+                if (ownerTuples.length > 0) {
+                    return { role: 'owner', label: 'Account Owner', limit: 100 };
+                }
+
+                // Check if user is an account manager
+                const managerTuples = findTuples(user, 'account_manager', account);
+                if (managerTuples.length > 0) {
+                    return { role: 'account_manager', label: 'Account Manager', limit: 1000 };
+                }
+
+                // Check if user is a delegate
+                const delegateTuples = findTuples(user, 'delegate', account);
+                if (delegateTuples.length > 0) {
+                    return { role: 'delegate', label: 'Delegate', limit: 100 };
+                }
+
+                // Check for indirect relationships (e.g., viewer through parent)
+                const viewerTuples = findTuples(user, 'viewer', account);
+                if (viewerTuples.length > 0) {
+                    return { role: 'viewer', label: 'Viewer', limit: 0 };
+                }
+
+                return { role: 'none', label: 'No Access', limit: 0 };
+            };
+
+            const userRole = determineUserRole(user, account);
+
+            // Evaluate conditional expression:
+            // transaction_amount <= transaction_limit || transaction_amount <= new_transaction_limit_approved
+            const withinBaseLimit = amount <= userRole.limit;
+            const withinOverride = override > 0 && amount <= override;
+            const allowed = withinBaseLimit || withinOverride;
+
+            // Build authorization path
+            const path = [];
+            if (userRole.role !== 'none') {
+                path.push(`User has ${userRole.label} role on ${account}`);
+                path.push(`Base transfer limit: $${userRole.limit}`);
+
+                if (withinBaseLimit) {
+                    path.push(`Transaction amount ($${amount}) is within base limit`);
+                } else if (withinOverride) {
+                    path.push(`Transaction amount ($${amount}) exceeds base limit`);
+                    path.push(`Override approval granted for $${override}`);
+                    path.push(`Transaction is within override limit`);
+                } else if (override > 0) {
+                    path.push(`Transaction amount ($${amount}) exceeds base limit`);
+                    path.push(`Override approval ($${override}) is insufficient`);
+                } else {
+                    path.push(`Transaction amount ($${amount}) exceeds base limit by $${amount - userRole.limit}`);
+                    path.push(`No override approval provided`);
+                }
+            } else {
+                path.push(`User has no relationship to ${account}`);
+                path.push(`Transfer denied: No access rights`);
+            }
+
+            // Build detailed reason
+            let reason = '';
+            if (allowed) {
+                if (withinBaseLimit) {
+                    reason = `Transfer approved: $${amount} is within ${userRole.label} limit of $${userRole.limit}`;
+                } else {
+                    reason = `Transfer approved: $${amount} authorized by override approval of $${override}`;
+                }
+            } else {
+                if (userRole.role === 'none') {
+                    reason = `Transfer denied: User has no access to ${account}`;
+                } else if (override > 0) {
+                    reason = `Transfer denied: $${amount} exceeds both base limit ($${userRole.limit}) and override approval ($${override})`;
+                } else {
+                    reason = `Transfer denied: $${amount} exceeds ${userRole.label} limit of $${userRole.limit}`;
+                }
+            }
+
+            return {
+                allowed,
+                role: userRole.label,
+                roleType: userRole.role,
+                limit: userRole.limit,
+                amount,
+                override,
+                reason,
+                path,
+                withinBaseLimit,
+                withinOverride
+            };
+        }
+
+        // Scroll Progress Component
+        function ScrollProgress() {
+            const [progress, setProgress] = useState(0);
+
+            useEffect(() => {
+                const handleScroll = () => {
+                    const windowHeight = window.innerHeight;
+                    const documentHeight = document.documentElement.scrollHeight - windowHeight;
+                    const scrolled = window.scrollY;
+                    const percentage = (scrolled / documentHeight) * 100;
+                    setProgress(percentage);
+                };
+
+                window.addEventListener('scroll', handleScroll);
+                return () => window.removeEventListener('scroll', handleScroll);
+            }, []);
+
+            return <div className="scroll-progress" style={{ width: `${progress}%` }} />;
+        }
+
+        // Hero Section
+        function HeroSection() {
+            return (
+                <section className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-600 via-blue-500 to-purple-600 text-white px-4">
+                    <div className="text-center max-w-4xl">
+                        <img
+                            src="https://cdn.auth0.com/quantum-assets/dist/2.0.2/logos/auth0/auth0-lockup-en-onlight.svg"
+                            alt="Auth0 Logo"
+                            className="auth0-logo-white mx-auto mb-8 fade-in-up"
+                            style={{ width: '200px', height: 'auto' }}
+                        />
+                        <h1 className="text-5xl md:text-7xl font-bold mb-6 fade-in-up" style={{ animationDelay: '0.1s' }}>
+                            Fine-Grained Authorization
+                        </h1>
+                        <h2 className="text-2xl md:text-4xl mb-8 fade-in-up" style={{ animationDelay: '0.2s' }}>
+                            for Acme Financial Services
+                        </h2>
+                        <p className="text-xl md:text-2xl mb-12 fade-in-up opacity-90" style={{ animationDelay: '0.4s' }}>
+                            Beyond roles and scopes — relationship-based access control
+                        </p>
+                        <div className="flex flex-col sm:flex-row gap-4 justify-center mb-12 fade-in-up" style={{ animationDelay: '0.5s' }}>
+                            <a
+                                href="index.html"
+                                className="bg-white text-blue-600 px-8 py-3 rounded-lg font-bold hover:bg-gray-100 transition-colors"
+                            >
+                                ← All Demos
+                            </a>
+                            <a
+                                href="mcp-demo.html"
+                                className="bg-transparent border-2 border-white text-white px-8 py-3 rounded-lg font-bold hover:bg-white hover:text-blue-600 transition-colors"
+                            >
+                                MCP Security Demo →
+                            </a>
+                        </div>
+                        <div className="scroll-indicator fade-in-up" style={{ animationDelay: '0.6s' }}>
+                            <svg className="w-8 h-8 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+                            </svg>
+                        </div>
+                    </div>
+                </section>
+            );
+        }
+
+        // Problem Section
+        function ProblemSection() {
+            const sectionRef = useRef(null);
+            const [isVisible, setIsVisible] = useState(false);
+
+            useEffect(() => {
+                const observer = new IntersectionObserver(
+                    ([entry]) => {
+                        if (entry.isIntersecting) {
+                            setIsVisible(true);
+                        }
+                    },
+                    { threshold: 0.3 }
+                );
+
+                if (sectionRef.current) {
+                    observer.observe(sectionRef.current);
+                }
+
+                return () => observer.disconnect();
+            }, []);
+
+            return (
+                <section
+                    ref={sectionRef}
+                    className={`min-h-screen flex items-center justify-center px-4 py-16 ${isVisible ? 'visible' : ''}`}
+                >
+                    <div className="max-w-5xl w-full">
+                        <h2 className="text-4xl md:text-5xl font-bold mb-12 text-center text-gray-800">
+                            The Problem with Traditional RBAC
+                        </h2>
+
+                        <div className="grid md:grid-cols-2 gap-8">
+                            <div className={`card bg-red-50 border-2 border-red-300 p-8 rounded-xl ${isVisible ? 'animate-item visible' : 'animate-item'}`}>
+                                <div className="text-red-600 text-5xl mb-4">✕</div>
+                                <h3 className="text-2xl font-bold mb-4 text-red-800">Role-Based Access</h3>
+                                <p className="text-gray-700 mb-4">
+                                    An "Account Manager" role grants access to <strong>ALL</strong> customer accounts in the system.
+                                </p>
+                                <div className="bg-white p-4 rounded-lg border border-red-200">
+                                    <code className="text-sm text-red-600">
+                                        if (user.role === "account_manager") &#123;<br/>
+                                        &nbsp;&nbsp;return ALL_ACCOUNTS;<br/>
+                                        &#125;
+                                    </code>
+                                </div>
+                            </div>
+
+                            <div className={`card bg-green-50 border-2 border-green-300 p-8 rounded-xl ${isVisible ? 'animate-item visible' : 'animate-item'}`}>
+                                <div className="text-green-600 text-5xl mb-4">✓</div>
+                                <h3 className="text-2xl font-bold mb-4 text-green-800">Relationship-Based Access</h3>
+                                <p className="text-gray-700 mb-4">
+                                    Bob can only access accounts where he's the <strong>assigned account manager</strong>.
+                                </p>
+                                <div className="bg-white p-4 rounded-lg border border-green-200">
+                                    <code className="text-sm text-green-600">
+                                        if (account.account_manager === user.id) &#123;<br/>
+                                        &nbsp;&nbsp;return account;<br/>
+                                        &#125;
+                                    </code>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className={`mt-12 text-center ${isVisible ? 'animate-item visible' : 'animate-item'}`}>
+                            <p className="text-xl text-gray-600">
+                                We need <span className="font-bold text-blue-600">resource-level authorization</span> based on relationships
+                            </p>
+                        </div>
+                    </div>
+                </section>
+            );
+        }
+
+        // Concepts Section
+        function ConceptsSection() {
+            const sectionRef = useRef(null);
+            const [isVisible, setIsVisible] = useState(false);
+
+            useEffect(() => {
+                const observer = new IntersectionObserver(
+                    ([entry]) => {
+                        if (entry.isIntersecting) {
+                            setIsVisible(true);
+                        }
+                    },
+                    { threshold: 0.3 }
+                );
+
+                if (sectionRef.current) {
+                    observer.observe(sectionRef.current);
+                }
+
+                return () => observer.disconnect();
+            }, []);
+
+            return (
+                <section
+                    ref={sectionRef}
+                    className={`min-h-screen flex items-center justify-center px-4 py-16 bg-gray-50 ${isVisible ? 'visible' : ''}`}
+                >
+                    <div className="max-w-5xl w-full">
+                        <h2 className="text-4xl md:text-5xl font-bold mb-12 text-center text-gray-800">
+                            Core Concepts
+                        </h2>
+
+                        <div className="grid md:grid-cols-3 gap-8 mb-12">
+                            <div className={`card bg-white p-6 rounded-xl shadow-lg ${isVisible ? 'animate-item visible' : 'animate-item'}`}>
+                                <div className="text-4xl mb-4">👤</div>
+                                <h3 className="text-xl font-bold mb-2 text-blue-600">Users</h3>
+                                <p className="text-gray-600">
+                                    People, services, or entities that need access to resources.
+                                </p>
+                                <div className="mt-4 text-sm text-gray-500">
+                                    Examples: <code>employee:bob</code>, <code>customer:anne</code>
+                                </div>
+                            </div>
+
+                            <div className={`card bg-white p-6 rounded-xl shadow-lg ${isVisible ? 'animate-item visible' : 'animate-item'}`}>
+                                <div className="text-4xl mb-4">📄</div>
+                                <h3 className="text-xl font-bold mb-2 text-purple-600">Objects</h3>
+                                <p className="text-gray-600">
+                                    Resources that need protection and access control.
+                                </p>
+                                <div className="mt-4 text-sm text-gray-500">
+                                    Examples: <code>account:123</code>, <code>bank:acme</code>
+                                </div>
+                            </div>
+
+                            <div className={`card bg-white p-6 rounded-xl shadow-lg ${isVisible ? 'animate-item visible' : 'animate-item'}`}>
+                                <div className="text-4xl mb-4">🔗</div>
+                                <h3 className="text-xl font-bold mb-2 text-green-600">Relations</h3>
+                                <p className="text-gray-600">
+                                    Connections between users and objects that define permissions.
+                                </p>
+                                <div className="mt-4 text-sm text-gray-500">
+                                    Examples: <code>account_manager</code>, <code>viewer</code>, <code>can_transfer</code>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className={`bg-white p-8 rounded-xl shadow-lg ${isVisible ? 'animate-item visible' : 'animate-item'}`}>
+                            <h3 className="text-2xl font-bold mb-6 text-center">How They Connect</h3>
+                            <div className="flex items-center justify-center gap-4 flex-wrap">
+                                <div className="bg-blue-100 px-6 py-3 rounded-lg font-mono text-blue-800">
+                                    customer:anne
+                                </div>
+                                <div className="text-2xl text-gray-400">→</div>
+                                <div className="bg-green-100 px-6 py-3 rounded-lg font-mono text-green-800">
+                                    viewer
+                                </div>
+                                <div className="text-2xl text-gray-400">→</div>
+                                <div className="bg-purple-100 px-6 py-3 rounded-lg font-mono text-purple-800">
+                                    account:123
+                                </div>
+                            </div>
+                            <p className="text-center mt-6 text-gray-600">
+                                This relationship means: <strong>Anne can view her own account</strong>
+                            </p>
+                        </div>
+                    </div>
+                </section>
+            );
+        }
+
+        // Model Builder Section
+        function ModelBuilderSection() {
+            const { model, updateModel } = useContext(FGAContext);
+            const [selectedType, setSelectedType] = useState(null);
+            const sectionRef = useRef(null);
+            const [isVisible, setIsVisible] = useState(false);
+
+            useEffect(() => {
+                const observer = new IntersectionObserver(
+                    ([entry]) => {
+                        if (entry.isIntersecting) {
+                            setIsVisible(true);
+                        }
+                    },
+                    { threshold: 0.3 }
+                );
+
+                if (sectionRef.current) {
+                    observer.observe(sectionRef.current);
+                }
+
+                return () => observer.disconnect();
+            }, []);
+
+            const generateModelDSL = () => {
+                let dsl = '';
+                model.types.forEach(type => {
+                    dsl += `type ${type.name}\n`;
+                    if (type.relations.length > 0) {
+                        dsl += '  relations\n';
+                        type.relations.forEach(rel => {
+                            dsl += `    define ${rel.name}: ${rel.definition}\n`;
+                        });
+                    }
+                    dsl += '\n';
+                });
+                return dsl;
+            };
+
+            return (
+                <section
+                    ref={sectionRef}
+                    className={`min-h-screen flex items-center justify-center px-4 py-16 ${isVisible ? 'visible' : ''}`}
+                >
+                    <div className="max-w-6xl w-full">
+                        <h2 className="text-4xl md:text-5xl font-bold mb-12 text-center text-gray-800">
+                            Authorization Model
+                        </h2>
+
+                        <div className="grid md:grid-cols-2 gap-8">
+                            {/* Type Cards */}
+                            <div>
+                                <h3 className="text-2xl font-bold mb-4 text-gray-700">Types & Relations</h3>
+                                <div className="space-y-4">
+                                    {model.types.map((type, idx) => (
+                                        <div
+                                            key={idx}
+                                            className={`card bg-white p-4 rounded-lg shadow border-2 cursor-pointer ${
+                                                selectedType === type.name ? 'border-blue-500' : 'border-gray-200'
+                                            } ${isVisible ? 'animate-item visible' : 'animate-item'}`}
+                                            onClick={() => setSelectedType(type.name)}
+                                        >
+                                            <h4 className="font-bold text-lg text-blue-600 mb-2">
+                                                type {type.name}
+                                            </h4>
+                                            {type.relations.length > 0 && (
+                                                <div className="ml-4 space-y-1">
+                                                    {type.relations.map((rel, ridx) => (
+                                                        <div key={ridx} className="text-sm text-gray-600 font-mono">
+                                                            <span className="text-green-600">{rel.name}</span>: {rel.definition}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+
+                            {/* Model DSL Preview */}
+                            <div>
+                                <h3 className="text-2xl font-bold mb-4 text-gray-700">Model Syntax</h3>
+                                <div className={`bg-gray-900 rounded-lg overflow-hidden ${isVisible ? 'scale-in' : ''}`}>
+                                    <pre className="p-4 text-sm text-gray-100 overflow-auto max-h-96">
+                                        <code>{generateModelDSL()}</code>
+                                    </pre>
+                                </div>
+                                <div className="mt-4 bg-blue-50 border-l-4 border-blue-500 p-4 rounded">
+                                    <p className="text-sm text-gray-700">
+                                        <strong>Note:</strong> This model defines how different users can interact with banking resources through relationships.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            );
+        }
+
+        // Tuples Section
+        function TuplesSection() {
+            const { tuples, addTuple, removeTuple } = useContext(FGAContext);
+            const [newTuple, setNewTuple] = useState({ user: '', relation: '', object: '' });
+            const sectionRef = useRef(null);
+            const [isVisible, setIsVisible] = useState(false);
+
+            useEffect(() => {
+                const observer = new IntersectionObserver(
+                    ([entry]) => {
+                        if (entry.isIntersecting) {
+                            setIsVisible(true);
+                        }
+                    },
+                    { threshold: 0.3 }
+                );
+
+                if (sectionRef.current) {
+                    observer.observe(sectionRef.current);
+                }
+
+                return () => observer.disconnect();
+            }, []);
+
+            const handleAddTuple = () => {
+                if (newTuple.user && newTuple.relation && newTuple.object) {
+                    addTuple({
+                        id: Date.now(),
+                        user: newTuple.user,
+                        relation: newTuple.relation,
+                        object: newTuple.object
+                    });
+                    setNewTuple({ user: '', relation: '', object: '' });
+                }
+            };
+
+            return (
+                <section
+                    ref={sectionRef}
+                    className={`min-h-screen flex items-center justify-center px-4 py-16 bg-gray-50 ${isVisible ? 'visible' : ''}`}
+                >
+                    <div className="max-w-6xl w-full">
+                        <h2 className="text-4xl md:text-5xl font-bold mb-12 text-center text-gray-800">
+                            Relationship Tuples
+                        </h2>
+
+                        <div className="mb-8 bg-white p-6 rounded-xl shadow-lg">
+                            <p className="text-lg text-gray-700 mb-4">
+                                <strong>Tuples</strong> are the actual relationships stored in your authorization system.
+                                Each tuple connects a <span className="text-blue-600">user</span> to an <span className="text-purple-600">object</span> through a <span className="text-green-600">relation</span>.
+                            </p>
+                            <div className="flex items-center gap-4 justify-center flex-wrap">
+                                <div className="bg-blue-100 px-4 py-2 rounded font-mono text-sm">employee:bob</div>
+                                <div className="text-gray-400">→</div>
+                                <div className="bg-green-100 px-4 py-2 rounded font-mono text-sm">account_manager</div>
+                                <div className="text-gray-400">→</div>
+                                <div className="bg-purple-100 px-4 py-2 rounded font-mono text-sm">account:123</div>
+                            </div>
+                        </div>
+
+                        {/* Add Tuple Form */}
+                        <div className={`bg-white p-6 rounded-xl shadow-lg mb-8 ${isVisible ? 'scale-in' : ''}`}>
+                            <h3 className="text-xl font-bold mb-4">Add New Relationship</h3>
+                            <div className="grid md:grid-cols-4 gap-4">
+                                <input
+                                    type="text"
+                                    placeholder="customer:id"
+                                    value={newTuple.user}
+                                    onChange={(e) => setNewTuple({ ...newTuple, user: e.target.value })}
+                                    className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                />
+                                <input
+                                    type="text"
+                                    placeholder="relation"
+                                    value={newTuple.relation}
+                                    onChange={(e) => setNewTuple({ ...newTuple, relation: e.target.value })}
+                                    className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                />
+                                <input
+                                    type="text"
+                                    placeholder="account:id"
+                                    value={newTuple.object}
+                                    onChange={(e) => setNewTuple({ ...newTuple, object: e.target.value })}
+                                    className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                />
+                                <button
+                                    onClick={handleAddTuple}
+                                    className="btn-primary text-white px-6 py-2 rounded-lg font-semibold"
+                                >
+                                    Add Tuple
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Tuples Table */}
+                        <div className="bg-white rounded-xl shadow-lg overflow-hidden">
+                            <div className="overflow-x-auto">
+                                <table className="w-full">
+                                    <thead className="bg-gray-100">
+                                        <tr>
+                                            <th className="px-6 py-3 text-left text-sm font-bold text-gray-700">User</th>
+                                            <th className="px-6 py-3 text-left text-sm font-bold text-gray-700">Relation</th>
+                                            <th className="px-6 py-3 text-left text-sm font-bold text-gray-700">Object</th>
+                                            <th className="px-6 py-3 text-left text-sm font-bold text-gray-700">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-200">
+                                        {tuples.map((tuple, idx) => (
+                                            <tr key={tuple.id} className={`hover:bg-gray-50 ${isVisible ? 'animate-item visible' : 'animate-item'}`}>
+                                                <td className="px-6 py-4 text-sm font-mono text-blue-600">{tuple.user}</td>
+                                                <td className="px-6 py-4 text-sm font-mono text-green-600">{tuple.relation}</td>
+                                                <td className="px-6 py-4 text-sm font-mono text-purple-600">{tuple.object}</td>
+                                                <td className="px-6 py-4">
+                                                    <button
+                                                        onClick={() => removeTuple(tuple.id)}
+                                                        className="text-red-600 hover:text-red-800 font-semibold text-sm"
+                                                    >
+                                                        Remove
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            );
+        }
+
+        // Auth Check Section
+        function AuthCheckSection() {
+            const { tuples, model, checkAuth } = useContext(FGAContext);
+            const [checkParams, setCheckParams] = useState({
+                user: 'customer:anne',
+                relation: 'can_view',
+                object: 'account:123'
+            });
+            const [result, setResult] = useState(null);
+            const sectionRef = useRef(null);
+            const [isVisible, setIsVisible] = useState(false);
+
+            useEffect(() => {
+                const observer = new IntersectionObserver(
+                    ([entry]) => {
+                        if (entry.isIntersecting) {
+                            setIsVisible(true);
+                        }
+                    },
+                    { threshold: 0.3 }
+                );
+
+                if (sectionRef.current) {
+                    observer.observe(sectionRef.current);
+                }
+
+                return () => observer.disconnect();
+            }, []);
+
+            const handleCheck = () => {
+                const authResult = checkAuth(checkParams.user, checkParams.relation, checkParams.object);
+                setResult(authResult);
+            };
+
+            const codeExample = `// Check if Anne can view account 123
+const result = await fga.check({
+  user: "customer:anne",
+  relation: "can_view",
+  object: "account:123"
+});
+
+console.log(result.allowed); // true or false`;
+
+            return (
+                <section
+                    ref={sectionRef}
+                    className={`min-h-screen flex items-center justify-center px-4 py-16 ${isVisible ? 'visible' : ''}`}
+                >
+                    <div className="max-w-6xl w-full">
+                        <h2 className="text-4xl md:text-5xl font-bold mb-12 text-center text-gray-800">
+                            Authorization Checks
+                        </h2>
+
+                        <div className="grid md:grid-cols-2 gap-8">
+                            {/* Code Example */}
+                            <div>
+                                <h3 className="text-2xl font-bold mb-4 text-gray-700">API Usage</h3>
+                                <div className={`rounded-lg overflow-hidden ${isVisible ? 'scale-in' : ''}`}>
+                                    <pre className="language-javascript">
+                                        <code className="language-javascript">{codeExample}</code>
+                                    </pre>
+                                </div>
+                                <div className="mt-4 bg-green-50 border-l-4 border-green-500 p-4 rounded">
+                                    <p className="text-sm text-gray-700">
+                                        <strong>How it works:</strong> FGA traverses the relationship graph to determine if the user has the requested permission through direct or indirect relationships.
+                                    </p>
+                                </div>
+                            </div>
+
+                            {/* Interactive Checker */}
+                            <div>
+                                <h3 className="text-2xl font-bold mb-4 text-gray-700">Try It Yourself</h3>
+                                <div className="bg-white p-6 rounded-xl shadow-lg space-y-4">
+                                    <div>
+                                        <label className="block text-sm font-semibold text-gray-700 mb-2">User</label>
+                                        <select
+                                            value={checkParams.user}
+                                            onChange={(e) => setCheckParams({ ...checkParams, user: e.target.value })}
+                                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        >
+                                            <option value="customer:anne">customer:anne</option>
+                                            <option value="customer:peter">customer:peter</option>
+                                            <option value="employee:bob">employee:bob</option>
+                                            <option value="customer:charlie">customer:charlie</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-sm font-semibold text-gray-700 mb-2">Relation</label>
+                                        <select
+                                            value={checkParams.relation}
+                                            onChange={(e) => setCheckParams({ ...checkParams, relation: e.target.value })}
+                                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        >
+                                            <option value="can_view">can_view</option>
+                                            <option value="can_transfer">can_transfer</option>
+                                            <option value="viewer">viewer</option>
+                                            <option value="account_manager">account_manager</option>
+                                            <option value="owner">owner</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-sm font-semibold text-gray-700 mb-2">Object</label>
+                                        <select
+                                            value={checkParams.object}
+                                            onChange={(e) => setCheckParams({ ...checkParams, object: e.target.value })}
+                                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        >
+                                            <option value="account:123">account:123</option>
+                                            <option value="bank:acme">bank:acme</option>
+                                            <option value="customer:anne">customer:anne</option>
+                                        </select>
+                                    </div>
+
+                                    <button
+                                        onClick={handleCheck}
+                                        className="w-full btn-primary text-white px-6 py-3 rounded-lg font-semibold"
+                                    >
+                                        Check Authorization
+                                    </button>
+
+                                    {result && (
+                                        <div className={`p-4 rounded-lg ${result.allowed ? 'bg-green-100 border border-green-300' : 'bg-red-100 border border-red-300'}`}>
+                                            <div className="flex items-center gap-2 mb-2">
+                                                <span className="text-2xl">{result.allowed ? '✓' : '✕'}</span>
+                                                <span className={`font-bold text-lg ${result.allowed ? 'text-green-800' : 'text-red-800'}`}>
+                                                    {result.allowed ? 'ALLOWED' : 'DENIED'}
+                                                </span>
+                                            </div>
+                                            {result.path.length > 0 && (
+                                                <div className="mt-2">
+                                                    <p className="text-sm font-semibold text-gray-700 mb-1">Authorization Path:</p>
+                                                    <div className="space-y-1">
+                                                        {result.path.map((step, idx) => (
+                                                            <div key={idx} className="text-xs font-mono bg-white p-2 rounded">
+                                                                {step}
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            );
+        }
+
+        // Transfer Check Section
+        function TransferCheckSection() {
+            const { tuples, model } = useContext(FGAContext);
+            const [transferParams, setTransferParams] = useState({
+                user: 'customer:anne',
+                account: 'account:123',
+                amount: 50,
+                override: 0
+            });
+            const [result, setResult] = useState(null);
+            const sectionRef = useRef(null);
+            const [isVisible, setIsVisible] = useState(false);
+
+            useEffect(() => {
+                const observer = new IntersectionObserver(
+                    ([entry]) => {
+                        if (entry.isIntersecting) {
+                            setIsVisible(true);
+                        }
+                    },
+                    { threshold: 0.3 }
+                );
+
+                if (sectionRef.current) {
+                    observer.observe(sectionRef.current);
+                }
+
+                return () => observer.disconnect();
+            }, []);
+
+            const handleTransferCheck = () => {
+                const authResult = evaluateTransferAuthorization(
+                    transferParams.user,
+                    transferParams.account,
+                    transferParams.amount,
+                    transferParams.override,
+                    tuples,
+                    model
+                );
+                setResult(authResult);
+            };
+
+            const codeExample = `// Check transfer with conditional policies
+const result = await fga.check({
+  user: "customer:anne",
+  relation: "can_transfer",
+  object: "account:123",
+  context: {
+    transaction_amount: 500,
+    transaction_limit: 100,
+    new_transaction_limit_approved: 1000
+  }
+});
+
+// Conditional expression evaluated:
+// transaction_amount <= transaction_limit ||
+// transaction_amount <= new_transaction_limit_approved`;
+
+            return (
+                <section
+                    ref={sectionRef}
+                    className={`min-h-screen flex items-center justify-center px-4 py-16 ${isVisible ? 'visible' : ''}`}
+                >
+                    <div className="max-w-6xl w-full">
+                        <h2 className="text-4xl md:text-5xl font-bold mb-12 text-center text-gray-800">
+                            Transfer Authorization Check
+                        </h2>
+
+                        <div className="grid md:grid-cols-2 gap-8">
+                            {/* Left Column - How It Works */}
+                            <div>
+                                <h3 className="text-2xl font-bold mb-4 text-gray-700">How It Works</h3>
+                                <div className={`rounded-lg overflow-hidden mb-6 ${isVisible ? 'scale-in' : ''}`}>
+                                    <pre className="language-javascript">
+                                        <code className="language-javascript">{codeExample}</code>
+                                    </pre>
+                                </div>
+
+                                <div className="bg-purple-50 border-l-4 border-purple-500 p-4 rounded mb-4">
+                                    <h4 className="font-bold text-gray-800 mb-2">Conditional Policies</h4>
+                                    <p className="text-sm text-gray-700">
+                                        Transfer limits are enforced based on user roles using conditional authorization with context parameters.
+                                    </p>
+                                </div>
+
+                                <div className="bg-white p-4 rounded-xl shadow-lg">
+                                    <h4 className="font-bold text-gray-800 mb-3">Transfer Limits by Role</h4>
+                                    <div className="space-y-3">
+                                        <div className="flex items-center gap-3">
+                                            <div className="w-3 h-3 bg-green-500 rounded-full"></div>
+                                            <div className="flex-1">
+                                                <div className="font-semibold text-sm">Account Owner / Delegate</div>
+                                                <div className="text-xs text-gray-600">Up to $100 per transfer</div>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-3">
+                                            <div className="w-3 h-3 bg-blue-500 rounded-full"></div>
+                                            <div className="flex-1">
+                                                <div className="font-semibold text-sm">Account Manager</div>
+                                                <div className="text-xs text-gray-600">Up to $1,000 per transfer</div>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-3">
+                                            <div className="w-3 h-3 bg-yellow-500 rounded-full"></div>
+                                            <div className="flex-1">
+                                                <div className="font-semibold text-sm">Override Approval</div>
+                                                <div className="text-xs text-gray-600">Temporarily increases limit</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Right Column - Try It Yourself */}
+                            <div>
+                                <h3 className="text-2xl font-bold mb-4 text-gray-700">Try a Transfer</h3>
+                                <div className="bg-white p-6 rounded-xl shadow-lg space-y-4">
+                                    <div>
+                                        <label className="block text-sm font-semibold text-gray-700 mb-2">User</label>
+                                        <select
+                                            value={transferParams.user}
+                                            onChange={(e) => setTransferParams({ ...transferParams, user: e.target.value })}
+                                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                                        >
+                                            <option value="customer:anne">customer:anne (Account Owner)</option>
+                                            <option value="customer:peter">customer:peter (Delegate)</option>
+                                            <option value="employee:bob">employee:bob (Account Manager)</option>
+                                            <option value="customer:charlie">customer:charlie (No Access)</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-sm font-semibold text-gray-700 mb-2">Account</label>
+                                        <select
+                                            value={transferParams.account}
+                                            onChange={(e) => setTransferParams({ ...transferParams, account: e.target.value })}
+                                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                                        >
+                                            <option value="account:123">account:123 (Anne's Account)</option>
+                                            <option value="account:456">account:456 (Peter's Account)</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-sm font-semibold text-gray-700 mb-2">
+                                            Transfer Amount ($)
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            max="9999"
+                                            value={transferParams.amount}
+                                            onChange={(e) => setTransferParams({ ...transferParams, amount: parseInt(e.target.value) || 0 })}
+                                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                                        />
+                                        <div className="mt-2 flex gap-2">
+                                            <button
+                                                onClick={() => setTransferParams({ ...transferParams, amount: 50 })}
+                                                className="text-xs px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded transition-colors"
+                                            >
+                                                $50
+                                            </button>
+                                            <button
+                                                onClick={() => setTransferParams({ ...transferParams, amount: 100 })}
+                                                className="text-xs px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded transition-colors"
+                                            >
+                                                $100
+                                            </button>
+                                            <button
+                                                onClick={() => setTransferParams({ ...transferParams, amount: 500 })}
+                                                className="text-xs px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded transition-colors"
+                                            >
+                                                $500
+                                            </button>
+                                            <button
+                                                onClick={() => setTransferParams({ ...transferParams, amount: 1000 })}
+                                                className="text-xs px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded transition-colors"
+                                            >
+                                                $1000
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-sm font-semibold text-gray-700 mb-2">
+                                            Override Approval ($)
+                                            <span className="text-xs font-normal text-gray-500 ml-2">(optional)</span>
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            max="9999"
+                                            value={transferParams.override}
+                                            onChange={(e) => setTransferParams({ ...transferParams, override: parseInt(e.target.value) || 0 })}
+                                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                                            placeholder="0 (none)"
+                                        />
+                                        <div className="mt-2 flex gap-2">
+                                            <button
+                                                onClick={() => setTransferParams({ ...transferParams, override: 0 })}
+                                                className="text-xs px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded transition-colors"
+                                            >
+                                                None
+                                            </button>
+                                            <button
+                                                onClick={() => setTransferParams({ ...transferParams, override: 1000 })}
+                                                className="text-xs px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded transition-colors"
+                                            >
+                                                $1000
+                                            </button>
+                                            <button
+                                                onClick={() => setTransferParams({ ...transferParams, override: 2000 })}
+                                                className="text-xs px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded transition-colors"
+                                            >
+                                                $2000
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <button
+                                        onClick={handleTransferCheck}
+                                        className="w-full bg-gradient-to-r from-purple-600 to-blue-600 text-white px-6 py-3 rounded-lg font-semibold hover:from-purple-700 hover:to-blue-700 transition-all"
+                                    >
+                                        Check Transfer
+                                    </button>
+
+                                    {result && (
+                                        <div className={`p-4 rounded-lg border-2 ${result.allowed ? 'bg-green-50 border-green-300' : 'bg-red-50 border-red-300'}`}>
+                                            <div className="flex items-center gap-2 mb-3">
+                                                <span className="text-3xl">{result.allowed ? '✓' : '✕'}</span>
+                                                <div>
+                                                    <div className={`font-bold text-lg ${result.allowed ? 'text-green-800' : 'text-red-800'}`}>
+                                                        {result.allowed ? 'TRANSFER APPROVED' : 'TRANSFER DENIED'}
+                                                    </div>
+                                                    <div className="text-sm text-gray-600">{result.role}</div>
+                                                </div>
+                                            </div>
+
+                                            <div className="mb-3 p-3 bg-white rounded border border-gray-200">
+                                                <div className="grid grid-cols-2 gap-2 text-sm">
+                                                    <div>
+                                                        <span className="text-gray-600">Amount:</span>
+                                                        <span className="font-semibold ml-1">${result.amount}</span>
+                                                    </div>
+                                                    <div>
+                                                        <span className="text-gray-600">Base Limit:</span>
+                                                        <span className="font-semibold ml-1">${result.limit}</span>
+                                                    </div>
+                                                    {result.override > 0 && (
+                                                        <div className="col-span-2">
+                                                            <span className="text-gray-600">Override:</span>
+                                                            <span className="font-semibold ml-1">${result.override}</span>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            <div className={`p-3 rounded ${result.allowed ? 'bg-green-100' : 'bg-red-100'}`}>
+                                                <p className={`text-sm font-semibold ${result.allowed ? 'text-green-900' : 'text-red-900'}`}>
+                                                    {result.reason}
+                                                </p>
+                                            </div>
+
+                                            {result.path.length > 0 && (
+                                                <div className="mt-3">
+                                                    <p className="text-xs font-semibold text-gray-700 mb-2">Authorization Path:</p>
+                                                    <div className="space-y-1">
+                                                        {result.path.map((step, idx) => (
+                                                            <div key={idx} className="text-xs bg-white p-2 rounded border border-gray-200">
+                                                                {step}
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            );
+        }
+
+        // Relationship Matrix
+        function RelationshipMatrix() {
+            const { tuples, model } = useContext(FGAContext);
+            const sectionRef = useRef(null);
+            const [isVisible, setIsVisible] = useState(false);
+
+            useEffect(() => {
+                const observer = new IntersectionObserver(
+                    ([entry]) => {
+                        if (entry.isIntersecting) {
+                            setIsVisible(true);
+                        }
+                    },
+                    { threshold: 0.3 }
+                );
+
+                if (sectionRef.current) {
+                    observer.observe(sectionRef.current);
+                }
+
+                return () => observer.disconnect();
+            }, []);
+
+            const users = ['customer:anne', 'customer:peter', 'employee:bob'];
+            const objects = ['account:123', 'bank:acme'];
+
+            const getRelationsForCell = (user, object) => {
+                const directRelations = tuples
+                    .filter(t => t.user === user && t.object === object)
+                    .map(t => t.relation);
+
+                return directRelations;
+            };
+
+            return (
+                <section
+                    ref={sectionRef}
+                    className={`min-h-screen flex items-center justify-center px-4 py-16 bg-gray-50 ${isVisible ? 'visible' : ''}`}
+                >
+                    <div className="max-w-6xl w-full">
+                        <h2 className="text-4xl md:text-5xl font-bold mb-12 text-center text-gray-800">
+                            Relationship Matrix
+                        </h2>
+
+                        <div className="bg-white rounded-xl shadow-lg overflow-hidden">
+                            <div className="overflow-x-auto">
+                                <table className="w-full">
+                                    <thead className="bg-gray-100">
+                                        <tr>
+                                            <th className="px-4 py-3 text-left text-sm font-bold text-gray-700 sticky left-0 bg-gray-100">
+                                                User \ Object
+                                            </th>
+                                            {objects.map(obj => (
+                                                <th key={obj} className="px-4 py-3 text-center text-sm font-bold text-gray-700 min-w-[200px]">
+                                                    <div className="font-mono text-xs">{obj}</div>
+                                                </th>
+                                            ))}
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-200">
+                                        {users.map((user, uidx) => (
+                                            <tr key={user} className={isVisible ? 'animate-item visible' : 'animate-item'}>
+                                                <td className="px-4 py-3 text-sm font-mono text-blue-600 font-semibold sticky left-0 bg-white">
+                                                    {user}
+                                                </td>
+                                                {objects.map(object => {
+                                                    const relations = getRelationsForCell(user, object);
+                                                    return (
+                                                        <td key={object} className="px-4 py-3">
+                                                            {relations.length > 0 ? (
+                                                                <div className="flex flex-wrap gap-1 justify-center">
+                                                                    {relations.map((rel, ridx) => (
+                                                                        <span
+                                                                            key={ridx}
+                                                                            className={`matrix-cell px-2 py-1 rounded text-xs font-semibold ${
+                                                                                rel.includes('can_view') || rel === 'viewer' ? 'bg-green-100 text-green-800' :
+                                                                                rel.includes('can_transfer') || rel === 'account_manager' || rel === 'owner' ? 'bg-blue-100 text-blue-800' :
+                                                                                rel.includes('delegate') ? 'bg-purple-100 text-purple-800' :
+                                                                                'bg-gray-100 text-gray-800'
+                                                                            }`}
+                                                                        >
+                                                                            {rel}
+                                                                        </span>
+                                                                    ))}
+                                                                </div>
+                                                            ) : (
+                                                                <div className="text-center text-gray-300 text-xs">—</div>
+                                                            )}
+                                                        </td>
+                                                    );
+                                                })}
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div className="mt-6 flex gap-4 justify-center flex-wrap">
+                            <div className="flex items-center gap-2">
+                                <div className="w-4 h-4 bg-green-100 border border-green-300 rounded"></div>
+                                <span className="text-sm text-gray-600">View Access</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <div className="w-4 h-4 bg-blue-100 border border-blue-300 rounded"></div>
+                                <span className="text-sm text-gray-600">Edit Access</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <div className="w-4 h-4 bg-purple-100 border border-purple-300 rounded"></div>
+                                <span className="text-sm text-gray-600">Approve Access</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            );
+        }
+
+        // Graph Visualization
+        function GraphVisualization() {
+            const { model, tuples } = useContext(FGAContext);
+            const graphRef = useRef(null);
+            const networkRef = useRef(null);
+            const tupleGraphRef = useRef(null);
+            const tupleNetworkRef = useRef(null);
+            const sectionRef = useRef(null);
+            const [isVisible, setIsVisible] = useState(false);
+
+            useEffect(() => {
+                const observer = new IntersectionObserver(
+                    ([entry]) => {
+                        if (entry.isIntersecting) {
+                            setIsVisible(true);
+                        }
+                    },
+                    { threshold: 0.3 }
+                );
+
+                if (sectionRef.current) {
+                    observer.observe(sectionRef.current);
+                }
+
+                return () => observer.disconnect();
+            }, []);
+
+            useEffect(() => {
+                if (!isVisible || !graphRef.current || !window.vis) return;
+
+                // Build model structure graph
+                const nodes = [];
+                const edges = [];
+
+                // Add store node (central authority)
+                nodes.push({
+                    id: 'store:banking_fga',
+                    label: 'banking_fga',
+                    title: 'Authorization Store\nContains all authorization types and relationships',
+                    color: {
+                        background: '#ec4899',
+                        border: '#db2777',
+                        highlight: { background: '#ec4899', border: '#000' }
+                    },
+                    font: { color: '#ffffff', size: 14, bold: true },
+                    shape: 'dot',
+                    size: 25,
+                    nodeType: 'store'
+                });
+
+                // Add type and relation nodes from model
+                model.types.forEach(type => {
+                    // Add type node
+                    const typeId = `type:${type.name}`;
+
+                    // Find example instances of this type in tuples
+                    const typeExamples = new Set();
+                    tuples.forEach(tuple => {
+                        if (tuple.user && tuple.user.startsWith(type.name + ':')) {
+                            typeExamples.add(tuple.user);
+                        }
+                        if (tuple.object && tuple.object.startsWith(type.name + ':')) {
+                            typeExamples.add(tuple.object);
+                        }
+                    });
+
+                    const exampleList = Array.from(typeExamples).slice(0, 3).join('\n');
+                    const typeTitle = `Type: ${type.name}\n${type.relations.length} relations\n\nExamples:\n${exampleList || 'No instances yet'}`;
+
+                    nodes.push({
+                        id: typeId,
+                        label: type.name,
+                        title: typeTitle,
+                        color: {
+                            background: '#3b82f6',
+                            border: '#2563eb',
+                            highlight: { background: '#3b82f6', border: '#000' }
+                        },
+                        font: { color: '#ffffff', size: 12 },
+                        shape: 'dot',
+                        size: 20,
+                        nodeType: 'type'
+                    });
+
+                    // Connect store to type
+                    edges.push({
+                        from: 'store:banking_fga',
+                        to: typeId,
+                        width: 1,
+                        color: { color: '#94a3b8' },
+                        smooth: { type: 'continuous' }
+                    });
+
+                    // Add relation nodes for this type
+                    type.relations.forEach(relation => {
+                        const relationId = `relation:${type.name}:${relation.name}`;
+
+                        // Find tuples that use this relation
+                        const relatedTuples = tuples.filter(tuple =>
+                            tuple.relation === relation.name &&
+                            (tuple.object.startsWith(type.name + ':') || tuple.user.startsWith(type.name + ':'))
+                        );
+
+                        let relationTitle = `Relation: ${relation.name}\nType: ${type.name}\nDefinition: ${relation.definition}\n\nTuples:`;
+                        if (relatedTuples.length > 0) {
+                            relatedTuples.slice(0, 3).forEach(tuple => {
+                                relationTitle += `\n${tuple.user} → ${tuple.relation} → ${tuple.object}`;
+                            });
+                            if (relatedTuples.length > 3) {
+                                relationTitle += `\n... and ${relatedTuples.length - 3} more`;
+                            }
+                        } else {
+                            relationTitle += '\nNo tuples yet';
+                        }
+
+                        nodes.push({
+                            id: relationId,
+                            label: relation.name,
+                            title: relationTitle,
+                            color: {
+                                background: '#14b8a6',
+                                border: '#0d9488',
+                                highlight: { background: '#14b8a6', border: '#000' }
+                            },
+                            font: { color: '#ffffff', size: 10 },
+                            shape: 'dot',
+                            size: 15,
+                            nodeType: 'relation'
+                        });
+
+                        // Connect type to relation
+                        // Use dashed line for computed relations
+                        const isComputed = relation.definition && (
+                            relation.definition.includes(' or ') ||
+                            relation.definition.includes(' from ') ||
+                            relation.definition.includes(' and ')
+                        );
+
+                        edges.push({
+                            from: typeId,
+                            to: relationId,
+                            width: 1,
+                            color: { color: '#64748b' },
+                            dashes: isComputed,
+                            smooth: { type: 'continuous' }
+                        });
+                    });
+                });
+
+                const data = { nodes, edges };
+                const options = {
+                    nodes: {
+                        font: {
+                            color: '#ffffff',
+                            size: 14,
+                            face: 'arial'
+                        },
+                        borderWidth: 2,
+                        shadow: true
+                    },
+                    edges: {
+                        font: {
+                            color: '#333333',
+                            size: 12,
+                            align: 'middle',
+                            background: 'rgba(255,255,255,0.7)',
+                            strokeWidth: 0
+                        },
+                        arrows: {
+                            to: {
+                                enabled: false
+                            }
+                        },
+                        smooth: {
+                            type: 'continuous'
+                        }
+                    },
+                    physics: {
+                        enabled: true,
+                        barnesHut: {
+                            gravitationalConstant: -8000,
+                            centralGravity: 0.1,
+                            springLength: 150,
+                            springConstant: 0.02,
+                            avoidOverlap: 0.5
+                        },
+                        stabilization: {
+                            iterations: 200,
+                            updateInterval: 25
+                        }
+                    },
+                    interaction: {
+                        hover: true,
+                        tooltipDelay: 100,
+                        navigationButtons: true,
+                        keyboard: true,
+                        zoomView: true
+                    },
+                    layout: {
+                        improvedLayout: true
+                    }
+                };
+
+                // Destroy existing network if it exists
+                if (networkRef.current) {
+                    networkRef.current.destroy();
+                }
+
+                networkRef.current = new window.vis.Network(graphRef.current, data, options);
+
+                // Add zoom controls
+                setTimeout(() => {
+                    if (networkRef.current) {
+                        networkRef.current.fit();
+                    }
+                }, 500);
+
+                // Cleanup function
+                return () => {
+                    if (networkRef.current) {
+                        networkRef.current.destroy();
+                    }
+                };
+            }, [isVisible, model, tuples]);
+
+            // Build tuple relationship graph
+            useEffect(() => {
+                if (!isVisible || !tupleGraphRef.current || !window.vis) return;
+
+                const nodes = [];
+                const edges = [];
+                const entityMap = new Map(); // Track where each entity appears
+
+                // First pass: categorize entities
+                tuples.forEach(tuple => {
+                    if (!entityMap.has(tuple.user)) {
+                        entityMap.set(tuple.user, { asUser: true, asObject: false });
+                    } else {
+                        entityMap.get(tuple.user).asUser = true;
+                    }
+
+                    if (!entityMap.has(tuple.object)) {
+                        entityMap.set(tuple.object, { asUser: false, asObject: true });
+                    } else {
+                        entityMap.get(tuple.object).asObject = true;
+                    }
+                });
+
+                // Create nodes with entity type-based coloring
+                entityMap.forEach((usage, entity) => {
+                    // Extract entity type and name
+                    const parts = entity.split(':');
+                    const entityType = parts[0] || 'unknown';
+                    const entityName = parts[1] || entity;
+
+                    // Assign colors based on entity type
+                    let color, displayType;
+
+                    switch(entityType) {
+                        case 'employee':
+                            color = { background: '#3b82f6', border: '#2563eb' }; // Blue
+                            displayType = 'Employee';
+                            break;
+                        case 'customer':
+                            color = { background: '#10b981', border: '#059669' }; // Green
+                            displayType = 'Customer';
+                            break;
+                        case 'account':
+                            color = { background: '#f59e0b', border: '#d97706' }; // Orange
+                            displayType = 'Account';
+                            break;
+                        case 'bank':
+                            color = { background: '#8b5cf6', border: '#7c3aed' }; // Purple
+                            displayType = 'Bank';
+                            break;
+                        default:
+                            color = { background: '#6b7280', border: '#4b5563' }; // Gray for unknown
+                            displayType = 'Unknown';
+                    }
+
+                    // Find all tuples related to this entity
+                    const relatedTuples = tuples.filter(t => t.user === entity || t.object === entity);
+                    const tupleList = relatedTuples.map(t => `${t.user} ${t.relation} ${t.object}`).join('\n');
+                    const tooltipTitle = `${entity}\nType: ${displayType}\n\nRelated Tuples:\n${tupleList}`;
+
+                    nodes.push({
+                        id: entity,
+                        label: entityName, // Show only name part (e.g., "bob")
+                        title: tooltipTitle,
+                        color: {
+                            ...color,
+                            highlight: { background: color.background, border: '#000' }
+                        },
+                        font: { color: '#ffffff', size: 12, bold: true },
+                        shape: 'box', // Rectangular shape
+                        borderWidth: 2,
+                        borderWidthSelected: 3
+                    });
+                });
+
+                // Create edges
+                tuples.forEach(tuple => {
+                    edges.push({
+                        from: tuple.user,
+                        to: tuple.object,
+                        label: tuple.relation,
+                        arrows: 'to',
+                        color: { color: '#6b7280', highlight: '#374151' }, // Gray arrows
+                        font: {
+                            color: '#374151',
+                            size: 11,
+                            align: 'top',
+                            background: 'rgba(255,255,255,0.9)',
+                            strokeWidth: 0
+                        },
+                        width: 2,
+                        smooth: { type: 'continuous', roundness: 0.5 }
+                    });
+                });
+
+                const data = { nodes, edges };
+                const options = {
+                    nodes: {
+                        font: { color: '#ffffff', size: 12, face: 'arial', bold: true },
+                        borderWidth: 2,
+                        shadow: true,
+                        shape: 'box',
+                        margin: 10, // Padding inside the box
+                        borderRadius: 6, // Rounded corners
+                        widthConstraint: { minimum: 80, maximum: 150 }
+                    },
+                    edges: {
+                        arrows: { to: { enabled: true, scaleFactor: 0.5 } },
+                        smooth: { type: 'continuous' }
+                    },
+                    physics: {
+                        enabled: true,
+                        barnesHut: {
+                            gravitationalConstant: -8000, // More repulsion for rectangular nodes
+                            centralGravity: 0.15,
+                            springLength: 180, // More space between nodes
+                            springConstant: 0.04,
+                            avoidOverlap: 0.8 // Better overlap prevention for boxes
+                        },
+                        stabilization: { iterations: 150 }
+                    },
+                    interaction: {
+                        hover: true,
+                        tooltipDelay: 100,
+                        zoomView: true,
+                        dragView: true
+                    }
+                };
+
+                if (tupleNetworkRef.current) {
+                    tupleNetworkRef.current.destroy();
+                }
+
+                tupleNetworkRef.current = new window.vis.Network(tupleGraphRef.current, data, options);
+
+                setTimeout(() => {
+                    if (tupleNetworkRef.current) {
+                        tupleNetworkRef.current.fit();
+                    }
+                }, 500);
+
+                return () => {
+                    if (tupleNetworkRef.current) {
+                        tupleNetworkRef.current.destroy();
+                    }
+                };
+            }, [isVisible, tuples]);
+
+            const handleZoomIn = () => {
+                if (networkRef.current) {
+                    const scale = networkRef.current.getScale();
+                    networkRef.current.moveTo({ scale: scale * 1.2 });
+                }
+            };
+
+            const handleZoomOut = () => {
+                if (networkRef.current) {
+                    const scale = networkRef.current.getScale();
+                    networkRef.current.moveTo({ scale: scale * 0.8 });
+                }
+            };
+
+            const handleReset = () => {
+                if (networkRef.current) {
+                    networkRef.current.fit();
+                }
+            };
+
+            const handleTupleZoomIn = () => {
+                if (tupleNetworkRef.current) {
+                    const scale = tupleNetworkRef.current.getScale();
+                    tupleNetworkRef.current.moveTo({ scale: scale * 1.2 });
+                }
+            };
+
+            const handleTupleZoomOut = () => {
+                if (tupleNetworkRef.current) {
+                    const scale = tupleNetworkRef.current.getScale();
+                    tupleNetworkRef.current.moveTo({ scale: scale * 0.8 });
+                }
+            };
+
+            const handleTupleReset = () => {
+                if (tupleNetworkRef.current) {
+                    tupleNetworkRef.current.fit();
+                }
+            };
+
+            return (
+                <section
+                    ref={sectionRef}
+                    className={`min-h-screen flex items-center justify-center px-4 py-16 ${isVisible ? 'visible' : ''}`}
+                >
+                    <div className="max-w-6xl w-full">
+                        <h2 className="text-4xl md:text-5xl font-bold mb-12 text-center text-gray-800">
+                            Authorization Model Graph
+                        </h2>
+
+                        <div className={`bg-white p-6 rounded-xl shadow-lg relative ${isVisible ? 'scale-in' : ''}`}>
+                            <div
+                                ref={graphRef}
+                                id="graph-canvas"
+                                style={{ height: '600px', width: '100%' }}
+                            />
+
+                            {/* Zoom Controls */}
+                            <div className="absolute bottom-8 right-8 flex gap-2">
+                                <button
+                                    onClick={handleZoomIn}
+                                    className="bg-white border-2 border-gray-300 px-4 py-2 rounded-lg font-semibold hover:bg-gray-50 transition-colors"
+                                >
+                                    Zoom In
+                                </button>
+                                <button
+                                    onClick={handleZoomOut}
+                                    className="bg-white border-2 border-gray-300 px-4 py-2 rounded-lg font-semibold hover:bg-gray-50 transition-colors"
+                                >
+                                    Zoom Out
+                                </button>
+                                <button
+                                    onClick={handleReset}
+                                    className="bg-white border-2 border-blue-500 text-blue-600 px-4 py-2 rounded-lg font-semibold hover:bg-blue-50 transition-colors"
+                                >
+                                    Reset
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="mt-6 flex gap-6 justify-center flex-wrap">
+                            <div className="flex items-center gap-2">
+                                <div className="w-6 h-6 bg-pink-500 rounded-full border-2 border-pink-700"></div>
+                                <span className="text-sm text-gray-700 font-semibold">Store</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <div className="w-5 h-5 bg-blue-500 rounded-full border-2 border-blue-700"></div>
+                                <span className="text-sm text-gray-700 font-semibold">Type</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <div className="w-4 h-4 bg-teal-500 rounded-full border-2 border-teal-700"></div>
+                                <span className="text-sm text-gray-700 font-semibold">Relation</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <svg width="40" height="2" className="mt-2">
+                                    <line x1="0" y1="1" x2="40" y2="1" stroke="#64748b" strokeWidth="2" strokeDasharray="4,4" />
+                                </svg>
+                                <span className="text-sm text-gray-700 font-semibold">Computed Relation</span>
+                            </div>
+                        </div>
+
+                        <div className="mt-6 bg-blue-50 border-l-4 border-blue-500 p-4 rounded">
+                            <p className="text-sm text-gray-700">
+                                <strong>Model Structure:</strong> This graph shows how the authorization model is organized.
+                                The store contains types (like account, customer), and each type has relations (like account_manager, viewer)
+                                that define how users can access resources. Dashed lines indicate computed relations that derive from other relations.
+                            </p>
+                        </div>
+
+                        {/* Relationship Tuple Graph */}
+                        <div className="mt-8 bg-white p-6 rounded-xl shadow-lg relative">
+                            <h3 className="text-2xl font-bold mb-4 text-gray-800">Relationship Tuple Graph</h3>
+                            <p className="text-sm text-gray-600 mb-4">
+                                This graph visualizes the actual relationships between entities in the system.
+                                Each arrow represents a tuple: <span className="text-blue-600 font-mono">user</span> →
+                                <span className="text-green-600 font-mono">relation</span> →
+                                <span className="text-purple-600 font-mono">object</span>
+                            </p>
+
+                            <div
+                                ref={tupleGraphRef}
+                                id="tuple-graph-canvas"
+                                className="border-2 border-gray-200 rounded-lg"
+                                style={{ height: '500px', width: '100%', background: 'white' }}
+                            />
+
+                            {/* Zoom Controls */}
+                            <div className="absolute bottom-8 right-8 flex gap-2">
+                                <button
+                                    onClick={handleTupleZoomIn}
+                                    className="bg-white border-2 border-gray-300 px-4 py-2 rounded-lg font-semibold hover:bg-gray-50 transition-colors"
+                                >
+                                    Zoom In
+                                </button>
+                                <button
+                                    onClick={handleTupleZoomOut}
+                                    className="bg-white border-2 border-gray-300 px-4 py-2 rounded-lg font-semibold hover:bg-gray-50 transition-colors"
+                                >
+                                    Zoom Out
+                                </button>
+                                <button
+                                    onClick={handleTupleReset}
+                                    className="bg-white border-2 border-blue-500 text-blue-600 px-4 py-2 rounded-lg font-semibold hover:bg-blue-50 transition-colors"
+                                >
+                                    Reset
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Legend for Tuple Graph */}
+                        <div className="mt-6 flex gap-6 justify-center flex-wrap">
+                            <div className="flex items-center gap-2">
+                                <div className="w-5 h-4 bg-blue-500 rounded border-2 border-blue-700"></div>
+                                <span className="text-sm text-gray-700 font-semibold">Employees</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <div className="w-5 h-4 bg-green-500 rounded border-2 border-green-700"></div>
+                                <span className="text-sm text-gray-700 font-semibold">Customers</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <div className="w-5 h-4 bg-amber-500 rounded border-2 border-amber-700"></div>
+                                <span className="text-sm text-gray-700 font-semibold">Accounts</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <div className="w-5 h-4 bg-purple-500 rounded border-2 border-purple-700"></div>
+                                <span className="text-sm text-gray-700 font-semibold">Banks</span>
+                            </div>
+                        </div>
+
+                        {/* Active Relationships Display */}
+                        <div className="mt-8 bg-white p-6 rounded-xl shadow-lg">
+                            <h3 className="text-2xl font-bold mb-4 text-gray-800">Active Relationships</h3>
+
+                            {tuples.length > 0 ? (
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    {tuples.map((tuple, idx) => (
+                                        <div
+                                            key={tuple.id}
+                                            className="flex items-center gap-2 bg-gray-50 p-3 rounded-lg border border-gray-200 hover:border-blue-300 transition-colors"
+                                        >
+                                            <span className="font-mono text-sm text-blue-600 font-semibold">
+                                                {tuple.user}
+                                            </span>
+                                            <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                                            </svg>
+                                            <span className="font-mono text-sm text-green-600 font-semibold">
+                                                {tuple.relation}
+                                            </span>
+                                            <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                                            </svg>
+                                            <span className="font-mono text-sm text-purple-600 font-semibold">
+                                                {tuple.object}
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
+                            ) : (
+                                <p className="text-gray-500 text-center py-4">
+                                    No relationships defined yet. Add tuples in the Relationship Tuples section above.
+                                </p>
+                            )}
+                        </div>
+                    </div>
+                </section>
+            );
+        }
+
+        // Banking Transfer Demo
+        function BankingTransferDemo() {
+            const { checkAuth } = useContext(FGAContext);
+            const sectionRef = useRef(null);
+            const [isVisible, setIsVisible] = useState(false);
+
+            useEffect(() => {
+                const observer = new IntersectionObserver(
+                    ([entry]) => {
+                        if (entry.isIntersecting) {
+                            setIsVisible(true);
+                        }
+                    },
+                    { threshold: 0.3 }
+                );
+
+                if (sectionRef.current) {
+                    observer.observe(sectionRef.current);
+                }
+
+                return () => observer.disconnect();
+            }, []);
+
+            const scenarios = [
+                {
+                    title: 'Account Owner ($50)',
+                    user: 'customer:anne',
+                    relation: 'can_transfer',
+                    object: 'account:123',
+                    description: 'Anne can transfer $50 from her account (under $100 customer limit).',
+                    context: { transaction_amount: 50 }
+                },
+                {
+                    title: 'Account Owner ($500)',
+                    user: 'customer:anne',
+                    relation: 'can_transfer',
+                    object: 'account:123',
+                    description: 'Anne cannot transfer $500 from her account (over $100 limit).',
+                    context: { transaction_amount: 500 }
+                },
+                {
+                    title: 'Account Owner ($500 with Override)',
+                    user: 'customer:anne',
+                    relation: 'can_transfer',
+                    object: 'account:123',
+                    description: 'Anne can transfer $500 with approved $1000 override.',
+                    context: { transaction_amount: 500, new_transaction_limit_approved: 1000 }
+                },
+                {
+                    title: 'Account Manager ($500)',
+                    user: 'employee:bob',
+                    relation: 'can_transfer',
+                    object: 'account:123',
+                    description: 'Bob can transfer $500 as account manager (under $1000 limit).',
+                    context: { transaction_amount: 500 }
+                },
+                {
+                    title: 'Delegate ($50)',
+                    user: 'customer:peter',
+                    relation: 'can_transfer',
+                    object: 'account:123',
+                    description: 'Peter can transfer $50 as a delegate on the account.',
+                    context: { transaction_amount: 50 }
+                },
+                {
+                    title: 'Unauthorized User',
+                    user: 'customer:charlie',
+                    relation: 'can_view',
+                    object: 'account:123',
+                    description: 'Charlie has no relationship to the account.'
+                }
+            ];
+
+            return (
+                <section
+                    ref={sectionRef}
+                    className={`min-h-screen flex items-center justify-center px-4 py-16 bg-gray-50 ${isVisible ? 'visible' : ''}`}
+                >
+                    <div className="max-w-6xl w-full">
+                        <h2 className="text-4xl md:text-5xl font-bold mb-12 text-center text-gray-800">
+                            Banking Transfer Scenario
+                        </h2>
+
+                        <div className="mb-8 bg-white p-6 rounded-xl shadow-lg">
+                            <h3 className="text-2xl font-bold mb-4 text-purple-700">Account Access & Transfers</h3>
+                            <p className="text-gray-700 mb-4">
+                                Customer accounts have conditional transfer authorization based on roles and transaction amounts:
+                            </p>
+                            <ul className="list-disc list-inside space-y-2 text-gray-700">
+                                <li><strong>Account owners</strong> can transfer up to $100</li>
+                                <li><strong>Account managers</strong> can transfer up to $1000</li>
+                                <li><strong>Delegates</strong> can transfer with the same limits as owners</li>
+                                <li><strong>Overrides</strong> can be approved for higher transaction limits</li>
+                                <li><strong>Unauthorized users</strong> cannot access accounts</li>
+                            </ul>
+                        </div>
+
+                        <div className="grid md:grid-cols-2 gap-6">
+                            {scenarios.map((scenario, idx) => {
+                                const result = checkAuth(scenario.user, scenario.relation, scenario.object);
+                                return (
+                                    <div
+                                        key={idx}
+                                        className={`card bg-white p-6 rounded-xl shadow-lg border-2 ${
+                                            result.allowed ? 'border-green-300' : 'border-red-300'
+                                        } ${isVisible ? 'animate-item visible' : 'animate-item'}`}
+                                    >
+                                        <div className="flex items-center gap-3 mb-4">
+                                            <span className="text-3xl">{result.allowed ? '✓' : '✕'}</span>
+                                            <h4 className="text-xl font-bold">{scenario.title}</h4>
+                                        </div>
+                                        <p className="text-gray-600 mb-4">{scenario.description}</p>
+                                        <div className="space-y-2 mb-4">
+                                            <div className="text-sm font-mono bg-gray-50 p-2 rounded">
+                                                <span className="text-blue-600">{scenario.user}</span>
+                                                {' → '}
+                                                <span className="text-green-600">{scenario.relation}</span>
+                                                {' → '}
+                                                <span className="text-purple-600">{scenario.object}</span>
+                                            </div>
+                                        </div>
+                                        <div className={`p-3 rounded-lg ${result.allowed ? 'bg-green-50' : 'bg-red-50'}`}>
+                                            <p className={`font-semibold ${result.allowed ? 'text-green-800' : 'text-red-800'}`}>
+                                                {result.allowed ? 'Access Granted' : 'Access Denied'}
+                                            </p>
+                                            {result.path.length > 0 && (
+                                                <div className="mt-2 text-xs space-y-1">
+                                                    {result.path.slice(0, 2).map((step, sidx) => (
+                                                        <div key={sidx} className="text-gray-600 font-mono">
+                                                            {step}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                </section>
+            );
+        }
+
+        // Advanced Patterns Section
+        function AdvancedPatterns() {
+            const sectionRef = useRef(null);
+            const [isVisible, setIsVisible] = useState(false);
+
+            useEffect(() => {
+                const observer = new IntersectionObserver(
+                    ([entry]) => {
+                        if (entry.isIntersecting) {
+                            setIsVisible(true);
+                        }
+                    },
+                    { threshold: 0.3 }
+                );
+
+                if (sectionRef.current) {
+                    observer.observe(sectionRef.current);
+                }
+
+                return () => observer.disconnect();
+            }, []);
+
+            return (
+                <section
+                    ref={sectionRef}
+                    className={`min-h-screen flex items-center justify-center px-4 py-16 ${isVisible ? 'visible' : ''}`}
+                >
+                    <div className="max-w-5xl w-full">
+                        <h2 className="text-4xl md:text-5xl font-bold mb-12 text-center text-gray-800">
+                            Advanced Patterns
+                        </h2>
+
+                        <div className="space-y-8">
+                            <div className={`card bg-white p-8 rounded-xl shadow-lg ${isVisible ? 'animate-item visible' : 'animate-item'}`}>
+                                <h3 className="text-2xl font-bold mb-4 text-blue-600">Hierarchical Organizations</h3>
+                                <p className="text-gray-700 mb-4">
+                                    Model complex organizational structures where permissions cascade through hierarchies.
+                                </p>
+                                <div className="bg-gray-50 p-4 rounded-lg font-mono text-sm">
+                                    organization → department → team → project
+                                </div>
+                            </div>
+
+                            <div className={`card bg-white p-8 rounded-xl shadow-lg ${isVisible ? 'animate-item visible' : 'animate-item'}`}>
+                                <h3 className="text-2xl font-bold mb-4 text-green-600">Contextual Rules</h3>
+                                <p className="text-gray-700 mb-4">
+                                    Add time-based, location-based, or condition-based access controls.
+                                </p>
+                                <div className="bg-gray-50 p-4 rounded-lg space-y-2 text-sm text-gray-700">
+                                    <div>• <strong>Time-based:</strong> Access only during business hours</div>
+                                    <div>• <strong>Location-based:</strong> Access only from secure networks</div>
+                                    <div>• <strong>Condition-based:</strong> Require MFA for sensitive operations</div>
+                                </div>
+                            </div>
+
+                            <div className={`card bg-white p-8 rounded-xl shadow-lg ${isVisible ? 'animate-item visible' : 'animate-item'}`}>
+                                <h3 className="text-2xl font-bold mb-4 text-purple-600">Performance & Scalability</h3>
+                                <p className="text-gray-700 mb-4">
+                                    FGA systems use advanced techniques to maintain performance at scale.
+                                </p>
+                                <div className="bg-gray-50 p-4 rounded-lg space-y-2 text-sm text-gray-700">
+                                    <div>• <strong>Caching:</strong> Cache authorization decisions for frequently accessed resources</div>
+                                    <div>• <strong>Indexing:</strong> Optimize tuple lookups with specialized indices</div>
+                                    <div>• <strong>Query optimization:</strong> Use reverse indices to quickly find all resources a user can access</div>
+                                </div>
+                            </div>
+
+                            <div className={`card bg-gradient-to-br from-blue-600 to-purple-600 p-8 rounded-xl shadow-lg text-white ${isVisible ? 'animate-item visible' : 'animate-item'}`}>
+                                <h3 className="text-2xl font-bold mb-4">Ready to Get Started?</h3>
+                                <p className="text-lg mb-6">
+                                    Auth0 FGA provides enterprise-grade fine-grained authorization as a managed service.
+                                </p>
+                                <a
+                                    href="https://auth0.com/fine-grained-authorization"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-block bg-white text-blue-600 px-8 py-3 rounded-lg font-bold hover:bg-gray-100 transition-colors"
+                                >
+                                    Learn More
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            );
+        }
+
+        // Main App Component
+        function App() {
+            const [model, setModel] = useState(INITIAL_MODEL);
+            const [tuples, setTuples] = useState(INITIAL_TUPLES);
+
+            const addTuple = (tuple) => {
+                setTuples([...tuples, tuple]);
+            };
+
+            const removeTuple = (id) => {
+                setTuples(tuples.filter(t => t.id !== id));
+            };
+
+            const updateModel = (newModel) => {
+                setModel(newModel);
+            };
+
+            const checkAuth = (user, relation, object) => {
+                return checkAuthorization(user, relation, object, tuples, model);
+            };
+
+            const contextValue = {
+                model,
+                tuples,
+                addTuple,
+                removeTuple,
+                updateModel,
+                checkAuth
+            };
+
+            // Trigger Prism highlighting after render
+            useEffect(() => {
+                if (window.Prism) {
+                    window.Prism.highlightAll();
+                }
+            }, []);
+
+            return (
+                <FGAContext.Provider value={contextValue}>
+                    <ScrollProgress />
+                    <HeroSection />
+                    <ProblemSection />
+                    <ConceptsSection />
+                    <ModelBuilderSection />
+                    <TuplesSection />
+                    <AuthCheckSection />
+                    <TransferCheckSection />
+                    <RelationshipMatrix />
+                    <GraphVisualization />
+                    <BankingTransferDemo />
+                    <AdvancedPatterns />
+                </FGAContext.Provider>
+            );
+        }
+
+        // Render the app
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
